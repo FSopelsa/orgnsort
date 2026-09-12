@@ -9,6 +9,8 @@ export interface V2Host {
   GraphQL?: { Definitions: Raw; Request(query: unknown, variables: unknown): Promise<any> };
   Player?: { playUri(uri: string, context?: unknown, options?: unknown): Promise<void> };
 }
+// These converters absorb the several native, GraphQL, and Web API shapes so
+// the rest of the app only sees the model contracts.
 const size = 100;
 const validId = (id: unknown, kind: string): id is string => typeof id === 'string' && new RegExp(`^spotify:${kind}:[a-zA-Z0-9]+$`).test(id);
 const idOf = (raw: Raw, kind: string): string => {
@@ -42,6 +44,8 @@ export function trackFromSpotify(raw: Raw, album?: Album): Track {
 }
 
 function arrayPage<T>(raw: Raw, offset: number, convert: (item: Raw) => T | undefined): Page<T> {
+  // Pagination advances by raw rows, not converted rows: skipped playlists,
+  // local files, or unsupported records must not shift the provider offset.
   if (!Array.isArray(raw?.items)) throw new Error('Spotify returned an unexpected library format.');
   const total = raw.totalLength ?? raw.total ?? raw.totalCount;
   const consumed = raw.items.length;
@@ -51,12 +55,15 @@ function arrayPage<T>(raw: Raw, offset: number, convert: (item: Raw) => T | unde
 }
 
 async function bounded<T>(operation: () => Promise<T>): Promise<T> {
+  // Spotify internals occasionally hang; every network/player operation gets a
+  // finite lifetime so the UI can recover and offer Retry.
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([operation(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Spotify took too long to respond. Please retry.')), 20_000); })]);
   } finally { clearTimeout(timer); }
 }
 async function request<T>(operation: () => Promise<T>): Promise<T> {
+  // Retry only transient rate-limit/server failures, respecting Retry-After.
   for (let attempt = 0; ; attempt++) {
     try { return await bounded(operation); }
     catch (error: any) {
@@ -128,6 +135,7 @@ export class SpotifyV2Adapter implements LibraryProvider, PlayerPort {
     await bounded(() => this.host.Player!.playUri(album.id, {}, track ? { skipTo: { uri: track.id } } : {}));
   }
   open(id: string): void {
+    // Navigation is intentionally limited to validated Spotify entity IDs.
     if (!/^spotify:(artist|album|track):[a-zA-Z0-9]+$/.test(id)) return;
     this.host.Platform.History?.push(`/${id.split(':')[1]}/${id.split(':')[2]}`);
   }

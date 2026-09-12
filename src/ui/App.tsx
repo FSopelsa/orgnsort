@@ -1,3 +1,5 @@
+// React presentation layer. It consumes the service and player ports, so UI
+// behavior can be previewed and tested without loading Spotify itself.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Album, PlayerPort, Preferences, SourceId, StoragePort, Track } from '../core/model';
 import { readPreferences } from '../core/model';
@@ -8,6 +10,7 @@ export interface AppProps { service: LibraryService; player: PlayerPort; storage
 const sourceNames = { albums: 'Saved albums', liked: 'Liked songs' };
 const duration = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 
+// A failed cover image falls back to a lightweight local placeholder.
 function Cover({ album }: { album: Album }) {
   const [failed, setFailed] = useState(false);
   return album.image && !failed ? <img className="org-cover" src={album.image} alt="" loading="lazy" onError={() => setFailed(true)} /> : <span className="org-cover org-placeholder" aria-hidden="true">♫</span>;
@@ -16,6 +19,8 @@ function Cover({ album }: { album: Album }) {
 function AlbumRow({ row, service, player, open, toggle, likedIds }: {
   row: LibraryAlbum; service: LibraryService; player: PlayerPort; open: boolean; toggle(): void; likedIds: Set<string>
 }) {
+  // Album tracks are fetched only after expansion; edition selection changes
+  // the identity used for that lazy request.
   const [selected, setSelected] = useState(row.album.id);
   const album = row.editions.find(a => a.id === selected) || row.album;
   const [result, setResult] = useState<TracksResult>();
@@ -28,12 +33,14 @@ function AlbumRow({ row, service, player, open, toggle, likedIds }: {
     if (!open) return;
     let active = true;
     setLoading(true); setError(''); setResult(undefined);
+    // Ignore a late response after the row has collapsed or unmounted.
     service.tracks(album, attempt > 0).then(data => { if (active) setResult(data); })
       .catch(e => { if (active) setError(e instanceof Error ? e.message : 'Could not load this album.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [service, album.id, open, attempt]);
   async function play(track?: Track, ordered = false) {
+    // Keep the UI busy while the adapter changes shuffle/context and starts playback.
     setBusy(true); setPlayError('');
     try { await player.play(album, track, ordered); }
     catch (e) { setPlayError(e instanceof Error ? e.message : 'Playback failed. Please retry.'); }
@@ -73,6 +80,7 @@ function AlbumRow({ row, service, player, open, toggle, likedIds }: {
 }
 
 export function App({ service, player, storage }: AppProps) {
+  // Preferences are persisted through the injected account-scoped storage.
   const [prefs, setPrefs] = useState<Preferences>(() => readPreferences(storage));
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Partial<Record<SourceId, SourceResult>>>(() => ({ albums: service.peek('albums'), liked: service.peek('liked') }));
@@ -86,6 +94,7 @@ export function App({ service, player, storage }: AppProps) {
   useEffect(() => {
     let active = true;
     const selected = [...prefs.sources];
+    // Load enabled sources independently so a failure remains source-specific.
     const shouldForce = force.current;
     force.current = false;
     setLoading(selected); setCounts({});
@@ -103,6 +112,7 @@ export function App({ service, player, storage }: AppProps) {
   }, [prefs, storage]);
   useEffect(() => setLimit(100), [query, sourcesKey, prefs.grouping, prefs.sort, prefs.groupEditions]);
   const data = useMemo(() => ({ albums: results.albums?.data, liked: results.liked?.data }), [results]);
+  // Core grouping is memoized from source results and visible preferences/query.
   const artists = useMemo(() => buildLibrary(data, prefs, query), [data, prefs, query]);
   const likedIds = useMemo(() => new Set(prefs.sources.includes('liked') ? data.liked?.tracks.map(t => t.id) : []), [data, sourcesKey]);
   const albumCount = new Set(artists.flatMap(a => a.albums.flatMap(r => r.editions.map(e => e.id)))).size;

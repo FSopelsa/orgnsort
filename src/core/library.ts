@@ -1,7 +1,12 @@
+// Pure library shaping functions. No React, network, storage, or Spotify globals
+// belong here, which makes this the safest place to add grouping/search behavior.
 import type { Album, Artist, Preferences, SourceData, SourceId, Track } from './model';
 
+// NFKD plus mark removal makes searches such as "bjork" match "Björk".
 export const searchKey = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase().replace(/\s+/g, ' ').trim();
 const compare = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+
+// De-duplicate by track ID, then preserve disc/track order for multi-disc albums.
 export function orderTracks(tracks: Track[]): Track[] {
   return [...new Map(tracks.map(t => [t.id, t])).values()].sort((a, b) => a.disc - b.disc || a.number - b.number || compare(a.name, b.name));
 }
@@ -14,8 +19,10 @@ export function editionKey(album: Album): string {
   return `${album.artists.map(a => a.id).sort().join('|')}::${name}`;
 }
 
+// Merge the enabled sources into one display tree without mutating source data.
 export function buildLibrary(data: Partial<Record<SourceId, SourceData>>, prefs: Preferences, query = ''): LibraryArtist[] {
   const albums = new Map<string, LibraryAlbum>();
+  // First collect unique albums and remember which source/liked tracks found them.
   for (const source of prefs.sources) {
     const content = data[source];
     if (!content) continue;
@@ -31,6 +38,7 @@ export function buildLibrary(data: Partial<Record<SourceId, SourceData>>, prefs:
       if (!row.liked.some(t => t.id === track.id)) row.liked.push(track);
     }
   }
+  // Then attach each album to its primary artist or imported credited artists.
   const artists = new Map<string, LibraryArtist>();
   for (const row of albums.values()) {
     const credits = prefs.grouping === 'credited' ? [...row.album.artists, ...row.liked.flatMap(t => t.artists)] : row.album.artists;
@@ -43,6 +51,7 @@ export function buildLibrary(data: Partial<Record<SourceId, SourceData>>, prefs:
   const result: LibraryArtist[] = [];
   for (const artist of artists.values()) {
     let rows = artist.albums;
+    // Edition grouping only changes rows shown in this result; IDs stay intact.
     if (prefs.groupEditions) {
       const grouped = new Map<string, LibraryAlbum>();
       for (const row of rows) {

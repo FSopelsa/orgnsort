@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Artist and album library for Spicetify, with a portable library core",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",

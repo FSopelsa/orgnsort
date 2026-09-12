@@ -1,3 +1,5 @@
+// Build the TypeScript/React source into the three artifacts Spicetify loads.
+// React is resolved from Spotify at runtime rather than bundled into the app.
 import { build, context } from 'esbuild';
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +35,8 @@ const options = {
   logLevel: 'info'
 };
 if (process.argv.includes('--watch')) {
+  // Watch CSS and the manifest explicitly because they are copied assets, not
+  // imports in the JavaScript dependency graph.
   const ctx = await context(options);
   await ctx.watch();
   // esbuild does not watch unimported CSS, so watch that file explicitly.
@@ -40,6 +44,7 @@ if (process.argv.includes('--watch')) {
   watch(path.join(root, 'src/ui/style.css'), () => { void ctx.rebuild().catch(console.error); });
   watch(path.join(root, 'manifest.json'), () => { void ctx.rebuild().catch(console.error); });
 } else {
+  // A normal build also validates the v2 render contract and host-React choice.
   await build(options);
   const output = await readFile(path.join(root, 'index.js'), 'utf8');
   if (!output.includes('function render()') || output.includes('react.development.js')) throw new Error('Invalid host bundle');

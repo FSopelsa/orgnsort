@@ -1,3 +1,4 @@
+// Adapter contract tests use small Spotify-shaped fixtures, never a real account.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { albumFromSpotify, trackFromSpotify, SpotifyV2Adapter, createStorage } from '../src/adapters/spotify-v2';
@@ -5,6 +6,7 @@ import { albumFromSpotify, trackFromSpotify, SpotifyV2Adapter, createStorage } f
 const artist = { uri: 'spotify:artist:abc', name: 'Artist' };
 const album = { uri: 'spotify:album:abc', name: 'Album', artists: [artist] };
 const nativeTrack = { uri: 'spotify:track:abc', name: 'Song', album: { ...album, artists: undefined, artist }, artists: [artist], discNumber: 2, trackNumber: 3, duration: { milliseconds: 90000 }, isPlayable: false };
+// Conversion must preserve nested album identity and unavailable-track state.
 test('converts current native liked-track shape and unavailable tracks', () => {
   const track = trackFromSpotify(nativeTrack);
   assert.equal(track.album.artists[0].id, artist.uri); assert.equal(track.disc, 2); assert.equal(track.number, 3); assert.equal(track.durationMs, 90000); assert.equal(track.playable, false);

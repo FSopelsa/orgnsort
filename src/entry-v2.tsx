@@ -1,3 +1,5 @@
+// Thin v2 registration entry. It waits for Spotify's globals, then injects the
+// adapter and storage into the provider-neutral service and React UI.
 import React, { useEffect, useState } from 'react';
 import { App, type AppProps } from './ui/App';
 import { Cache } from './core/cache';
@@ -15,6 +17,7 @@ function Bootstrap() {
     let active = true;
     const started = Date.now();
     setError('');
+    // Spotify initializes the exposed APIs after the custom-app route loads.
     function connect() {
       try {
         const host = globalThis.Spicetify;

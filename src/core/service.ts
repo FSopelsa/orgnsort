@@ -1,8 +1,12 @@
+// Source orchestration: bounded pagination, cache recovery, and lazy album loads.
+// It depends only on the provider-neutral ports from model.ts.
 import type { Album, LibraryProvider, Page, SourceData, SourceId, Track } from './model';
 import { Cache } from './cache';
 import { orderTracks } from './library';
 
 export async function paginate<T>(fetchPage: (offset: number) => Promise<Page<T>>, progress?: (count: number) => void): Promise<T[]> {
+  // The offset must move forward; the hard page cap prevents a broken provider
+  // from creating an unbounded request loop.
   const items: T[] = [];
   let offset = 0;
   for (let page = 0; page < 4000; page++) {
@@ -29,6 +33,7 @@ export interface TracksResult { tracks: Track[]; stale: boolean; error?: string 
 export class LibraryService {
   private pending = new Map<string, Promise<TracksResult>>();
   constructor(private provider: LibraryProvider, private cache: Cache) {}
+  // Used by the UI for immediate cached rendering before a refresh completes.
   peek(source: SourceId): SourceResult | undefined {
     const cached = this.cache.read(`source:${source}`, sourceValid);
     return cached && { data: cached.value, cached: true, stale: cached.stale, at: cached.at };
@@ -37,6 +42,8 @@ export class LibraryService {
     const cached = this.peek(source);
     if (cached && !cached.stale && !force) return cached;
     try {
+      // Saved albums and liked songs are scanned independently so one failure
+      // can still leave the other source usable.
       const data: SourceData = { albums: [], tracks: [], skipped: 0 };
       if (source === 'albums') data.albums = await paginate(o => this.provider.savedAlbums(o), progress);
       else data.tracks = await paginate(o => this.provider.likedTracks(o), progress);
@@ -47,6 +54,8 @@ export class LibraryService {
     }
   }
   tracks(album: Album, force = false): Promise<TracksResult> {
+    // Sharing the in-flight promise prevents duplicate requests when React rows
+    // mount or refresh concurrently.
     const current = this.pending.get(album.id);
     if (current) return current;
     const task = this.fetchTracks(album, force).finally(() => this.pending.delete(album.id));

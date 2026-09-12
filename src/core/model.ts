@@ -1,3 +1,5 @@
+// Provider-neutral contracts shared by the library engine, UI, tests, and adapters.
+// Spotify IDs may be opaque to this layer; only the adapter needs to understand them.
 export interface Artist { id: string; name: string }
 export interface Album { id: string; name: string; artists: Artist[]; year?: number; image?: string; totalTracks?: number }
 export interface Track { id: string; name: string; artists: Artist[]; album: Album; disc: number; number: number; durationMs: number; playable: boolean }
@@ -23,6 +25,7 @@ export interface Preferences {
 }
 export const defaults: Preferences = { sources: ['albums', 'liked'], grouping: 'album', sort: 'name', groupEditions: false, expanded: [] };
 
+// Preferences are user data, so malformed or outdated storage falls back safely.
 export function readPreferences(storage: StoragePort): Preferences {
   try {
     const p = JSON.parse(storage.get('preferences') || '{}');

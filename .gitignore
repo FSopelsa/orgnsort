@@ -1,4 +1,10 @@
+# Generated/local dependency and test output.
 node_modules/
 coverage/
 .qa/
 *.log
+# OS/editor and local environment files; keep a shareable example if added.
+.DS_Store
+.env
+.env.*
+!.env.example

@@ -1,3 +1,4 @@
+// Core tests exercise provider-neutral behavior with an in-memory storage port.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLibrary, orderTracks } from '../src/core/library';
@@ -9,6 +10,8 @@ export const artist = { id: 'artist:1', name: 'Björk' };
 export const album: Album = { id: 'album:1', name: 'Debut', artists: [artist], year: 1993 };
 export const track: Track = { id: 'track:1', name: 'Human Behaviour', artists: [artist], album, disc: 1, number: 1, durationMs: 252000, playable: true };
 export function memory(): StoragePort { const data = new Map<string, string>(); return { get: k => data.get(k) ?? null, set: (k, v) => { data.set(k, v); } }; }
+// This provider is deliberately minimal; service tests replace individual calls
+// to model failures, pagination, and concurrent album requests.
 const provider = (): LibraryProvider => ({ savedAlbums: async () => ({ items: [album] }), likedTracks: async () => ({ items: [track] }), albumTracks: async () => ({ items: [track] }) });
 
 test('artist identity, duplicate albums, collaborative credits and accent-insensitive search', () => {

@@ -1,3 +1,4 @@
+// JSDOM UI tests verify user-visible state transitions without Spotify or a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
@@ -9,6 +10,7 @@ import { LibraryService } from '../src/core/service';
 import type { Album, Track, StoragePort } from '../src/core/model';
 
 test('rendered browser expands, loads an album, plays a track, filters sources and persists state', async () => {
+  // The injected service/player make every side effect observable and deterministic.
   const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost' });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
   const album: Album = { id: 'album:1', name: 'A record', artists: [{ id: 'artist:1', name: 'A musician' }] };

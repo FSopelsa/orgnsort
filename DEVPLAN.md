@@ -28,29 +28,30 @@ Build a Spicetify v2 custom app named Artists: a searchable, expandable artist ‚
 
 ### 1. Foundation
 
-- [ ] Set up TypeScript, esbuild, host React binding, manifest, build/watch scripts, and reproducible dependency lock.
-- [ ] Define provider-neutral models, data-source/player/storage ports, and migration boundaries.
+- [x] Set up TypeScript, esbuild, host React binding, manifest, build/watch scripts, and reproducible dependency lock.
+- [x] Define provider-neutral models, data-source/player/storage ports, and migration boundaries.
 
 ### 2. Library engine and adapter
 
-- [ ] Implement pure normalization/grouping/filtering and pagination.
-- [ ] Implement per-source caching and lazy album track retrieval with request deduplication.
-- [ ] Implement v2 library access, session-scoped storage, playback, and navigation behind one adapter.
+- [x] Implement pure normalization/grouping/filtering and pagination.
+- [x] Implement per-source caching and lazy album track retrieval with request deduplication.
+- [x] Implement v2 library access, session-scoped storage, playback, and navigation behind one adapter.
 
 ### 3. User interface
 
-- [ ] Artist/album expansion, search, source toggles, grouping/sort controls, cover art and ordered tracks.
-- [ ] Loading, retry, empty, stale-cache and partial-failure states; keyboard-accessible controls.
-- [ ] Persist preferences/expansion; bound large artist lists with incremental display.
+- [x] Artist/album expansion, search, source toggles, grouping/sort controls, cover art and ordered tracks.
+- [x] Loading, retry, empty, stale-cache and partial-failure states; keyboard-accessible controls.
+- [x] Persist preferences/expansion; bound large artist lists with incremental display.
 
 ### 4. Verification and installation
 
-- [ ] Test grouping with collaborations, duplicate IDs/editions, multidisc ordering, and search.
-- [ ] Test pagination, failed refresh/cache recovery, cache corruption/expiry, and concurrent album requests.
-- [ ] Typecheck and build; verify the v2 render contract and no accidental bundled React.
-- [ ] Exercise the rendered UI with deterministic fixture data.
-- [ ] Apply to the installed Spotify and check live loading/playback if runtime access is available. Record exact verification limits.
-- [ ] Document run/install commands, limitations, and the v3 migration seam.
+- [x] Test grouping with collaborations, duplicate IDs/editions, multidisc ordering, and search.
+- [x] Test pagination, failed refresh/cache recovery, cache corruption/expiry, and concurrent album requests.
+- [x] Typecheck and build; verify the v2 render contract and no accidental bundled React.
+- [x] Exercise the rendered UI with deterministic fixture data.
+- [x] Apply to installed Spotify and verify deployed route plus Artists navigation entry.
+- [ ] Verify real library loading, album expansion and playback inside Spotify (desktop automation limitation; see record below).
+- [x] Document run/install commands, limitations, and the v3 migration seam.
 
 ## Follow-up work
 
@@ -66,4 +67,24 @@ Selected-playlist imports, followed-artist discographies, complete contribution 
 
 ## Progress / verification record
 
-Implementation started. Results will be recorded here after verification.
+### Implemented and deployed (2026-09-11)
+
+- The core, Spotify v2 adapter and React UI are implemented. The production bundle uses host React and exposes the conventional global `render()` entry.
+- `spicetify apply` succeeded on CLI 2.45.0. The deployed JavaScript route, stylesheet and manifest were inspected; the Artists navigation entry was observed in Spotify's accessibility tree.
+- A deployment-path issue was found and fixed: this CLI recursively searches child folders for `index.js`, which can accidentally select a dependency when the source checkout contains `node_modules`. The build now places a complete installable app in `dist`, and `spicetify path -a orgnsort` resolves to that directory. Root artifacts remain available for manual installs.
+
+### Verification completed on resume (2026-09-12)
+
+- `npm run check` passed: TypeScript, all 16 automated tests, and the production build. Tests cover pure library logic, caching/pagination, adapter response conversion and playback arguments, plus rendered React interactions.
+- The local browser fixture was visually inspected. Artist/album expansion, accent-insensitive search (`bjork` finds Bj√∂rk), ordered-play and specific-track playback callbacks were exercised. Playback here is simulated, not Spotify audio.
+- Corrected the preview-only fixture so other albums use unique track IDs and their own artists, with explicitly named sample tracks. Namespaced preview storage to avoid stale fixture data. The corrected fixture was reloaded and checked; TypeScript passed again. This fixture is excluded from the Spotify bundle.
+- Reconfirmed `spicetify path -a orgnsort` resolves to `dist`; `node --check` passed for Spotify's deployed route.
+- Initial sandbox-only preview/test failures were environmental (directory access and Windows account-info lookup). Approved execution outside that sandbox passed.
+
+### Remaining live-runtime gate
+
+The native Spotify screenshot API reported `SetIsBorderRequired` / unsupported interface, and element clicks failed because coordinate geometry was unavailable. Accessibility text confirmed registration, but it did not establish successful in-app data fetching or playback. Do not treat build/apply success or fixture playback as proof of live compatibility.
+
+Manual acceptance: open Artists, load Saved Albums and Liked Songs separately and together, expand an artist and album, verify disc/track order, then test a specific track and Play in order. Confirm refresh and reopening preserve the expected state. Large real libraries, unavailable tracks, account switching and Spotify update compatibility still need live validation.
+
+The initial view covers saved albums and albums discovered through liked songs, not every release or contribution by every artist. Saved-library summaries may omit years; full discography and richer metadata enrichment remain follow-up work. The v3 adapter/registration migration is intentionally deferred until the target runtime is established.

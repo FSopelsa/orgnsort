@@ -255,6 +255,7 @@ var Orgnsort = (() => {
     }
     storage;
     now;
+    // Invalid, expired, or schema-incompatible entries are treated as misses.
     read(key, validate) {
       try {
         const entry = JSON.parse(this.storage.get(`cache:${key}`) || "null");
@@ -264,6 +265,7 @@ var Orgnsort = (() => {
         return;
       }
     }
+    // Cache persistence is best effort: a quota failure must not discard fresh data.
     write(key, value, ttl) {
       try {
         this.storage.set(`cache:${key}`, JSON.stringify({ version: 1, at: this.now(), expires: this.now() + ttl, value }));
@@ -300,6 +302,7 @@ var Orgnsort = (() => {
     provider;
     cache;
     pending = /* @__PURE__ */ new Map();
+    // Used by the UI for immediate cached rendering before a refresh completes.
     peek(source) {
       const cached = this.cache.read(`source:${source}`, sourceValid);
       return cached && { data: cached.value, cached: true, stale: cached.stale, at: cached.at };

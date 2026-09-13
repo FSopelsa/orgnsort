@@ -27,12 +27,14 @@ For installing and testing the app in Spotify:
 - Spotify Desktop
 - Spicetify CLI, applied to the installed Spotify client
 
+If Spicetify is not installed yet, follow its [Getting Started guide](https://spicetify.app/docs/getting-started). Its [Custom Apps guide](https://spicetify.app/docs/customization/custom-apps) documents the platform-specific install locations and manual registration flow.
+
 The app currently targets the Spicetify v2 custom-app runtime. v3 support is deliberately not claimed yet.
 
 ## Quick start after cloning
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/FSopelsa/orgnsort.git
 cd orgnsort
 npm ci
 npm run check
@@ -54,6 +56,11 @@ The preview uses deterministic sample data and simulated playback. It never acce
 
 ## Install the app in Spotify
 
+There are two useful layouts:
+
+- For a quick trial, clone anywhere and copy the built `dist` contents into Spicetify's `CustomApps/orgnsort` folder.
+- For ongoing development, clone this repository directly as `CustomApps/orgnsort`. Then `npm run watch` can rebuild its local `dist` folder while Spicetify watches the app.
+
 1. Build the app:
 
    ```bash
@@ -68,7 +75,26 @@ The preview uses deterministic sample data and simulated playback. It never acce
 
    If `spicetify` is not on `PATH`, use the executable location from that machine's Spicetify installation. Do not commit that local path to the repository.
 
-3. Install the built app into the returned `userdata` directory under `CustomApps/orgnsort`. Copy the contents of this repository's `dist` directory there, or clone the repository directly into that app directory.
+3. Install the built app into the returned `userdata` directory under `CustomApps/orgnsort`.
+
+   PowerShell:
+
+   ```powershell
+   $userdata = (spicetify path userdata).Trim()
+   $target = Join-Path $userdata 'CustomApps\orgnsort'
+   New-Item -ItemType Directory -Force -Path $target | Out-Null
+   Copy-Item -Path (Join-Path $PWD 'dist\*') -Destination $target -Recurse -Force
+   ```
+
+   macOS/Linux shell:
+
+   ```bash
+   userdata="$(spicetify path userdata)"
+   mkdir -p "$userdata/CustomApps/orgnsort"
+   cp -R dist/. "$userdata/CustomApps/orgnsort/"
+   ```
+
+   Alternatively, if this repository itself is already cloned into `CustomApps/orgnsort`, building in place is enough.
 
 4. Register and apply the app:
 
@@ -84,6 +110,8 @@ The preview uses deterministic sample data and simulated playback. It never acce
 The build produces `dist/index.js`, `dist/style.css`, and `dist/manifest.json`. Those are the canonical install artifacts. Root-level `index.js`, `style.css`, and `manifest.json` are retained for conventional manual installs. Keeping the complete `dist` directory is important: some Spicetify CLI versions recursively search an app directory and can otherwise select an `index.js` from an installed dependency under `node_modules`.
 
 For iterative development, run `npm run watch` in one terminal and use Spicetify's watch/apply workflow in another terminal. A first installation still requires `spicetify apply`.
+
+If the app does not appear, confirm that the installed folder contains `index.js` and `manifest.json`, run `spicetify config custom_apps` to check that `orgnsort` is enabled, then run `spicetify apply` and restart Spotify. If the page appears but cannot connect, open Spotify's developer tools (`Ctrl`+`Shift`+`I` on Windows/Linux or `Cmd`+`Option`+`I` on macOS) and inspect the console; Spotify's internal APIs can change between client releases.
 
 ## Project layout
 

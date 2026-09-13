@@ -149,6 +149,6 @@ export function App({ service, player, storage }: AppProps) {
       </li>)}
     </ul>}
     {artists.length > limit && <button className="org-more" onClick={() => setLimit(v => v + 100)}>Show more artists ({artists.length - limit} remaining)</button>}
-    <footer className="org-footer">OR G N S O R T <span>Album playback follows Spotify’s shuffle setting. “Play in order” turns shuffle off.</span></footer>
+    <footer className="org-footer">ORG'N'SORT'<br /><br />/Felix DKSN <span>Album playback follows Spotify’s shuffle setting. “Play in order” turns shuffle off.</span></footer>
   </main>;
 }

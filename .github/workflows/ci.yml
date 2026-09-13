@@ -23,3 +23,5 @@ jobs:
         run: npm ci
       - name: Verify source and bundle
         run: npm run check
+      - name: Ensure generated artifacts are committed
+        run: git diff --exit-code -- dist index.js style.css

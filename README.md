@@ -61,13 +61,23 @@ There are two useful layouts:
 - For a quick trial, clone anywhere and copy the built `dist` contents into Spicetify's `CustomApps/orgnsort` folder.
 - For ongoing development, clone this repository directly as `CustomApps/orgnsort`. Then `npm run watch` can rebuild its local `dist` folder while Spicetify watches the app.
 
-1. Build the app:
+### Fastest trial: use the committed build
 
-   ```bash
-   npm run build
-   ```
+The repository includes the latest generated files in `dist`, so someone who only wants to try the current iteration can skip Node.js and npm:
 
-2. Find Spicetify's user-data directory on the current machine:
+1. Clone or download the repository.
+2. Copy the contents of `dist` into Spicetify's `CustomApps/orgnsort` folder using the platform-specific copy command below.
+3. Follow the registration step below.
+
+For source development, or after changing TypeScript/React files, build first:
+
+```bash
+npm run build
+```
+
+Then copy the regenerated `dist` contents and continue with the installation steps below.
+
+1. Find Spicetify's user-data directory on the current machine:
 
    ```bash
    spicetify path userdata
@@ -75,7 +85,7 @@ There are two useful layouts:
 
    If `spicetify` is not on `PATH`, use the executable location from that machine's Spicetify installation. Do not commit that local path to the repository.
 
-3. Install the built app into the returned `userdata` directory under `CustomApps/orgnsort`.
+2. Install the built app into the returned `userdata` directory under `CustomApps/orgnsort`.
 
    PowerShell:
 
@@ -96,7 +106,7 @@ There are two useful layouts:
 
    Alternatively, if this repository itself is already cloned into `CustomApps/orgnsort`, building in place is enough.
 
-4. Register and apply the app:
+3. Register and apply the app:
 
    ```bash
    spicetify config custom_apps orgnsort
@@ -105,7 +115,7 @@ There are two useful layouts:
 
    Keep any existing custom-app entries when editing the configuration. The command above adds `orgnsort` to the configured app list; it does not remove other apps.
 
-5. Open Spotify's custom-app navigation and select **Artists**.
+4. Open Spotify's custom-app navigation and select **Artists**.
 
 The build produces `dist/index.js`, `dist/style.css`, and `dist/manifest.json`. Those are the canonical install artifacts. Root-level `index.js`, `style.css`, and `manifest.json` are retained for conventional manual installs. Keeping the complete `dist` directory is important: some Spicetify CLI versions recursively search an app directory and can otherwise select an `index.js` from an installed dependency under `node_modules`.
 

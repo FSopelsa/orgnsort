@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { App, type AppProps } from './ui/App';
 import { Cache } from './core/cache';
-import { LibraryService } from './core/service';
+import { LibraryService, PlaylistService } from './core/service';
 import { createStorage, SpotifyV2Adapter, type V2Host } from './adapters/spotify-v2';
 
 declare global { var Spicetify: V2Host & { React: typeof React } }
@@ -24,7 +24,8 @@ function Bootstrap() {
         if (!host?.Platform?.LibraryAPI || !host.Platform.LocalStorageAPI?.namespace) throw new Error('Spotify is still starting.');
         const adapter = new SpotifyV2Adapter(host);
         const storage = createStorage(host);
-        if (active) setApp({ service: new LibraryService(adapter, new Cache(storage)), player: adapter, storage });
+        const cache = new Cache(storage);
+        if (active) setApp({ service: new LibraryService(adapter, cache), playlists: new PlaylistService(adapter, cache), player: adapter, storage });
       } catch {
         if (!active) return;
         if (Date.now() - started > 15_000) setError('Artists could not connect to Spotify. Check that Spicetify is applied, then retry.');

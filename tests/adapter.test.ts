@@ -1,7 +1,7 @@
 // Adapter contract tests use small Spotify-shaped fixtures, never a real account.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { albumFromSpotify, trackFromSpotify, SpotifyV2Adapter, createStorage } from '../src/adapters/spotify-v2';
+import { albumFromSpotify, playlistFromSpotify, trackFromSpotify, SpotifyV2Adapter, createStorage } from '../src/adapters/spotify-v2';
 
 const artist = { uri: 'spotify:artist:abc', name: 'Artist' };
 const album = { uri: 'spotify:album:abc', name: 'Album', artists: [artist] };
@@ -20,6 +20,25 @@ test('REST fallback is Spotify-only and uses returned totals for short pages', a
   const adapter = new SpotifyV2Adapter({ Platform: {}, CosmosAsync: { get: async url => { urls.push(url); return { items: [{ album }], total: 2 }; } } });
   assert.equal((await adapter.savedAlbums(0)).next, 1);
   assert.deepEqual(urls, ['https://api.spotify.com/v1/me/albums?limit=50&offset=0']);
+});
+test('playlist adapter returns playlist metadata and track URI membership', async () => {
+  const urls: string[] = [];
+  const adapter = new SpotifyV2Adapter({ Platform: {}, CosmosAsync: { get: async url => {
+    urls.push(url);
+    if (url.includes('/me/playlists')) return { items: [{ uri: 'spotify:playlist:mix', name: 'Mix' }], total: 1 };
+    return { items: [{ item: { uri: 'spotify:track:abc' } }, { item: { uri: 'spotify:episode:nope' } }], total: 2 };
+  } } });
+  const page = await adapter.playlists(0);
+  assert.deepEqual(page.items, [{ id: 'spotify:playlist:mix', name: 'Mix' }]);
+  assert.deepEqual(await adapter.playlistTrackIds(page.items[0], 0), { items: ['spotify:track:abc'], next: undefined });
+  assert.deepEqual(urls, ['https://api.spotify.com/v1/me/playlists?limit=50&offset=0', 'https://api.spotify.com/v1/playlists/mix/items?limit=50&offset=0']);
+  assert.equal(playlistFromSpotify({ uri: 'spotify:track:bad', name: 'Bad' }), undefined);
+});
+test('playlist navigation uses Spotify playlist route', () => {
+  const paths: string[] = [];
+  const adapter = new SpotifyV2Adapter({ Platform: { History: { push: (path: string) => paths.push(path) } } });
+  adapter.open('spotify:playlist:mix');
+  assert.deepEqual(paths, ['/playlist/mix']);
 });
 test('GraphQL album pagination preserves full album context', async () => {
   const full = { ...album, artists: { items: [{ uri: artist.uri, profile: { name: 'Artist' } }] }, date: { isoString: '1999-01-01' }, tracksV2: { totalCount: 2, items: [{ track: { ...nativeTrack, album: undefined } }] } };

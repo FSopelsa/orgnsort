@@ -1,4 +1,4 @@
-import type { Album, Artist, LibraryProvider, Page, PlayerPort, StoragePort, Track } from '../core/model';
+import type { Album, Artist, LibraryProvider, Page, PlayerPort, Playlist, PlaylistProvider, StoragePort, Track } from '../core/model';
 
 // Spotify-owned, undocumented shapes belong ONLY in this file. Keep the public
 // ports above independent of these types so a future adapter can replace this.
@@ -18,6 +18,11 @@ const idOf = (raw: Raw, kind: string): string => {
   if (!validId(id, kind)) throw new Error(`Spotify returned an unsupported ${kind}.`);
   return id;
 };
+const playlistPattern = /^spotify:playlist(?:-v2)?:[a-zA-Z0-9]+$/;
+export function playlistFromSpotify(raw: Raw): Playlist | undefined {
+  const id = raw?.uri || (raw?.id ? `spotify:playlist:${raw.id}` : '');
+  return typeof id === 'string' && playlistPattern.test(id) ? { id, name: String(raw.name || 'Untitled playlist') } : undefined;
+}
 function artists(raw: any): Artist[] {
   const list = Array.isArray(raw) ? raw : raw?.items || (raw ? [raw] : []);
   return list.map((a: Raw) => ({ id: idOf(a, 'artist'), name: String(a.name || a.profile?.name || 'Unknown artist') }));
@@ -79,7 +84,7 @@ async function request<T>(operation: () => Promise<T>): Promise<T> {
   }
 }
 
-export class SpotifyV2Adapter implements LibraryProvider, PlayerPort {
+export class SpotifyV2Adapter implements LibraryProvider, PlayerPort, PlaylistProvider {
   constructor(private host: V2Host) {}
   private async web(path: string): Promise<Raw> {
     if (!this.host.CosmosAsync) throw new Error('Spotify request API is unavailable. Reload Spotify.');
@@ -107,6 +112,30 @@ export class SpotifyV2Adapter implements LibraryProvider, PlayerPort {
       if (track.isLocal || track.is_local || !track.album || !validId(track.uri || `spotify:track:${track.id}`, 'track')) return;
       return trackFromSpotify(track);
     });
+  }
+  async playlists(offset: number): Promise<Page<Playlist>> {
+    const raw = await this.web(`me/playlists?limit=50&offset=${offset}`);
+    return arrayPage(raw, offset, playlistFromSpotify);
+  }
+  async playlistTrackIds(playlist: Playlist, offset: number): Promise<Page<string>> {
+    const id = playlist.id.split(':')[2];
+    if (!id) throw new Error('Spotify returned an invalid playlist identity.');
+    const convert = (item: Raw): string | undefined => {
+      const track = item?.item || item?.track || item;
+      const uri = track?.uri || (track?.id ? `spotify:track:${track.id}` : '');
+      return validId(uri, 'track') ? uri : undefined;
+    };
+    let raw: Raw;
+    try {
+      // Spotify's current Web API calls these playlist entries "items".
+      raw = await this.web(`playlists/${encodeURIComponent(id)}/items?limit=50&offset=${offset}`);
+    } catch (error: any) {
+      // Older desktop clients exposed the deprecated /tracks route instead.
+      const status = error?.status ?? error?.statusCode ?? error?.response?.status;
+      if (status !== 404) throw error;
+      raw = await this.web(`playlists/${encodeURIComponent(id)}/tracks?limit=50&offset=${offset}`);
+    }
+    return arrayPage(raw, offset, convert);
   }
   async albumTracks(album: Album, offset: number): Promise<Page<Track>> {
     const graph = this.host.GraphQL;
@@ -136,8 +165,10 @@ export class SpotifyV2Adapter implements LibraryProvider, PlayerPort {
   }
   open(id: string): void {
     // Navigation is intentionally limited to validated Spotify entity IDs.
-    if (!/^spotify:(artist|album|track):[a-zA-Z0-9]+$/.test(id)) return;
-    this.host.Platform.History?.push(`/${id.split(':')[1]}/${id.split(':')[2]}`);
+    const match = id.match(/^spotify:(artist|album|track|playlist(?:-v2)?):([a-zA-Z0-9]+)$/);
+    if (!match) return;
+    const type = match[1].startsWith('playlist') ? 'playlist' : match[1];
+    this.host.Platform.History?.push(`/${type}/${match[2]}`);
   }
 }
 

@@ -39,3 +39,25 @@ test('rendered browser expands, loads an album, plays a track, filters sources a
   assert.deepEqual(JSON.parse(values.get('preferences')!).sources, []);
   await act(async () => root.unmount()); dom.window.close();
 });
+
+test('rendered tracks show playlist markers and open matching playlists', async () => {
+  const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost' });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  const album: Album = { id: 'album:playlist', name: 'Playlist record', artists: [{ id: 'artist:playlist', name: 'Playlist artist' }] };
+  const track: Track = { id: 'track:playlist', name: 'Playlist song', album, artists: album.artists, disc: 1, number: 1, durationMs: 90000, playable: true };
+  const values = new Map<string, string>(); const storage: StoragePort = { get: k => values.get(k) ?? null, set: (k, v) => { values.set(k, v); } };
+  const calls: unknown[] = [];
+  const service = new LibraryService({ savedAlbums: async () => ({ items: [album] }), likedTracks: async () => ({ items: [] }), albumTracks: async () => ({ items: [track] }) }, new Cache(storage));
+  const playlists = { matches: async () => ({ matches: { [track.id]: [{ id: 'spotify:playlist:mix', name: 'Morning records' }] }, stale: false }) };
+  const root = createRoot(document.getElementById('root')!);
+  const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes(text))!;
+  await act(async () => { root.render(<App service={service} storage={storage} playlists={playlists} player={{ play: async () => {}, open: id => calls.push(id) }} />); });
+  await act(async () => button('Playlist artist').click());
+  await act(async () => button('Playlist record').click());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  assert.match(document.body.textContent!, /In:Morning records/);
+  assert.equal(document.querySelector('.org-playlist-mark')?.getAttribute('aria-label'), 'In 1 playlist');
+  await act(async () => (document.querySelector('.org-playlist-link') as HTMLButtonElement).click());
+  assert.deepEqual(calls, ['spotify:playlist:mix']);
+  await act(async () => root.unmount()); dom.window.close();
+});

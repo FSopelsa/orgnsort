@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLibrary, orderTracks } from '../src/core/library';
-import { defaults, readPreferences, type Album, type LibraryProvider, type StoragePort, type Track } from '../src/core/model';
+import { defaults, readPreferences, type Album, type LibraryProvider, type PlaylistProvider, type StoragePort, type Track } from '../src/core/model';
 import { Cache } from '../src/core/cache';
-import { LibraryService, paginate } from '../src/core/service';
+import { LibraryService, paginate, PlaylistService } from '../src/core/service';
 
 export const artist = { id: 'artist:1', name: 'Björk' };
 export const album: Album = { id: 'album:1', name: 'Debut', artists: [artist], year: 1993 };
@@ -75,4 +75,20 @@ test('malformed nested cached records and preferences are rejected safely', () =
   assert.equal(new LibraryService(provider(), new Cache(store)).peek('albums'), undefined);
   store.set('preferences', '{"sources":["bad","liked","liked"],"expanded":[null,"a"],"sort":"broken"}');
   assert.deepEqual(readPreferences(store), { ...defaults, sources: ['liked'], expanded: ['a'] });
+});
+
+test('playlist membership is indexed once, cached, and selected by track ID', async () => {
+  const playlists = [{ id: 'spotify:playlist:one', name: 'Morning records' }, { id: 'spotify:playlist:two', name: 'Driving' }];
+  let playlistCalls = 0; let trackCalls = 0;
+  const provider: PlaylistProvider = {
+    playlists: async () => { playlistCalls++; return { items: playlists }; },
+    playlistTrackIds: async playlist => { trackCalls++; return { items: playlist.id.endsWith('one') ? ['track:1', 'track:2'] : ['track:2'] }; }
+  };
+  const service = new PlaylistService(provider, new Cache(memory()));
+  const first = await service.matches(['track:1', 'track:2', 'track:missing']);
+  assert.deepEqual(first.matches['track:1'].map(p => p.name), ['Morning records']);
+  assert.deepEqual(first.matches['track:2'].map(p => p.name), ['Morning records', 'Driving']);
+  assert.deepEqual(first.matches['track:missing'], []);
+  await service.matches(['track:2']);
+  assert.equal(playlistCalls, 1); assert.equal(trackCalls, 2);
 });

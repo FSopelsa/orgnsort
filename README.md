@@ -7,6 +7,7 @@ Artists is a Spicetify v2 custom app for browsing Spotify music as an expandable
 - Browse Saved Albums, Liked Songs, or both.
 - Expand an artist, then an album, to load its complete track list lazily.
 - Search artist names, album names, and imported liked-song titles.
+- Mark tracks that also occur in your Spotify playlists, with links that open the matching playlists.
 - Group by album artist or by credited artists found in imported liked songs.
 - Keep separate Spotify album editions by default, with an optional display-only edition grouping.
 - Play an album or a selected track in its original album context. **Play in order** explicitly disables shuffle; normal play respects Spotify's current shuffle setting.
@@ -160,6 +161,7 @@ For a future v3 migration, add a v3 adapter implementing the same ports and a v3
 - Saved-library summaries can omit release years and may expose only the primary album artist. Full album details are loaded when expanded.
 - Local files without a Spotify album identity, podcasts, playlist contents, complete discographies, and all historical contributions are outside this first version.
 - Complete track-title search only covers albums that have already been opened. True whole-artist queue playback and library editing are future work.
+- Playlist matches are discovered lazily when an album is first opened. The first lookup scans playlists visible to the current Spotify session, then caches the track-to-playlist index for 15 minutes; unavailable tracks, episodes, and playlist folders are not indexed.
 - The first 100 artists are rendered initially; **Show more** reveals additional artists. This is incremental display, not virtual scrolling.
 - Caches and expansion preferences are local to the current Spotify account/device. There is no cross-device synchronization.
 

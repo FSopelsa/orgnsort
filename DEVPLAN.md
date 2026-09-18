@@ -15,6 +15,7 @@ Build a Spicetify v2 custom app named Artists: a searchable, expandable artist â
 
 - Initial sources: Saved Albums and Liked Songs, independently selectable.
 - Expand an album to fetch its complete track list lazily, including albums discovered through a single liked song. Clearly distinguish liked tracks from full albums.
+- Mark album tracks that also appear in the user's visible Spotify playlists and link each marker to the matching playlist. Build this index lazily on the first expanded album and cache it briefly to avoid slowing initial library loading.
 - Default grouping: album artists; optional credited-artists grouping uses contributors present in imported library tracks. It is not an exhaustive discography/credits index.
 - Keep distinct Spotify album IDs/editions separate by default. Optional edition grouping is a display convenience, never a destructive merge.
 - Sort artists alphabetically and albums by title/year. Track order is disc number followed by track number.
@@ -36,10 +37,12 @@ Build a Spicetify v2 custom app named Artists: a searchable, expandable artist â
 - [x] Implement pure normalization/grouping/filtering and pagination.
 - [x] Implement per-source caching and lazy album track retrieval with request deduplication.
 - [x] Implement v2 library access, session-scoped storage, playback, and navigation behind one adapter.
+- [x] Implement playlist metadata/membership access and playlist navigation behind the same v2 adapter.
 
 ### 3. User interface
 
 - [x] Artist/album expansion, search, source toggles, grouping/sort controls, cover art and ordered tracks.
+- [x] Show playlist membership markers and clickable matching playlist links on expanded tracks.
 - [x] Loading, retry, empty, stale-cache and partial-failure states; keyboard-accessible controls.
 - [x] Persist preferences/expansion; bound large artist lists with incremental display.
 
@@ -85,6 +88,6 @@ Selected-playlist imports, followed-artist discographies, complete contribution 
 
 The native Spotify screenshot API reported `SetIsBorderRequired` / unsupported interface, and element clicks failed because coordinate geometry was unavailable. Accessibility text confirmed registration, but it did not establish successful in-app data fetching or playback. Do not treat build/apply success or fixture playback as proof of live compatibility.
 
-Manual acceptance: open Artists, load Saved Albums and Liked Songs separately and together, expand an artist and album, verify disc/track order, then test a specific track and Play in order. Confirm refresh and reopening preserve the expected state. Large real libraries, unavailable tracks, account switching and Spotify update compatibility still need live validation.
+Manual acceptance: open Artists, load Saved Albums and Liked Songs separately and together, expand an artist and album, verify disc/track order, then test a specific track and Play in order. For a known playlist track, confirm the membership marker appears, the playlist name opens the correct Spotify playlist, and a refresh does not lose the index. Confirm refresh and reopening preserve the expected state. Large real libraries, unavailable tracks, account switching and Spotify update compatibility still need live validation.
 
 The initial view covers saved albums and albums discovered through liked songs, not every release or contribution by every artist. Saved-library summaries may omit years; full discography and richer metadata enrichment remain follow-up work. The v3 adapter/registration migration is intentionally deferred until the target runtime is established.

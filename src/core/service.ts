@@ -1,6 +1,6 @@
 // Source orchestration: bounded pagination, cache recovery, and lazy album loads.
 // It depends only on the provider-neutral ports from model.ts.
-import type { Album, LibraryProvider, Page, SourceData, SourceId, Track } from './model';
+import type { Album, LibraryProvider, Page, Playlist, PlaylistProvider, SourceData, SourceId, Track } from './model';
 import { Cache } from './cache';
 import { orderTracks } from './library';
 
@@ -29,6 +29,25 @@ const sourceValid = (v: any): v is SourceData => Array.isArray(v?.albums) && v.a
 const tracksValid = (v: unknown): v is Track[] => Array.isArray(v) && v.every(trackValid);
 export interface SourceResult { data?: SourceData; cached: boolean; stale: boolean; error?: string; at?: number }
 export interface TracksResult { tracks: Track[]; stale: boolean; error?: string }
+
+export interface PlaylistMatchesResult { matches: Record<string, Playlist[]>; stale: boolean; error?: string }
+export interface PlaylistLookup { matches(trackIds: string[], force?: boolean): Promise<PlaylistMatchesResult> }
+
+interface PlaylistIndex { playlists: Playlist[]; memberships: Record<string, string[]> }
+const playlistValid = (value: any): value is Playlist => typeof value?.id === 'string' && typeof value?.name === 'string';
+const playlistIndexValid = (value: any): value is PlaylistIndex =>
+  Array.isArray(value?.playlists) && value.playlists.every(playlistValid) && !!value.memberships &&
+  Object.values(value.memberships).every(ids => Array.isArray(ids) && ids.every(id => typeof id === 'string'));
+
+function selectPlaylistMatches(index: PlaylistIndex, trackIds: string[], stale: boolean): PlaylistMatchesResult {
+  const playlists = new Map(index.playlists.map(playlist => [playlist.id, playlist]));
+  const matches: Record<string, Playlist[]> = {};
+  for (const trackId of new Set(trackIds)) {
+    matches[trackId] = (index.memberships[trackId] || [])
+      .map(id => playlists.get(id)).filter((playlist): playlist is Playlist => !!playlist);
+  }
+  return { matches, stale };
+}
 
 export class LibraryService {
   private pending = new Map<string, Promise<TracksResult>>();
@@ -73,5 +92,52 @@ export class LibraryService {
       if (!cached) throw error;
       return { tracks: cached.value, stale: true, error: 'Showing cached tracks; album refresh failed.' };
     }
+  }
+}
+
+// Playlist membership is indexed lazily: opening the first album that has
+// tracks starts one bounded scan, while later albums reuse the cached index.
+export class PlaylistService implements PlaylistLookup {
+  private pending?: Promise<PlaylistIndex>;
+  constructor(private provider: PlaylistProvider, private cache: Cache) {}
+
+  async matches(trackIds: string[], force = false): Promise<PlaylistMatchesResult> {
+    const ids = [...new Set(trackIds)];
+    if (!ids.length) return { matches: {}, stale: false };
+    const cached = this.cache.read('playlists:index', playlistIndexValid);
+    if (cached && !cached.stale && !force) return selectPlaylistMatches(cached.value, ids, false);
+    try {
+      const index = await this.loadIndex(cached?.value, force);
+      return selectPlaylistMatches(index, ids, false);
+    } catch (error) {
+      if (cached) return { ...selectPlaylistMatches(cached.value, ids, true), error: 'Playlist matches could not be refreshed; showing cached results.' };
+      return { matches: {}, stale: false, error: error instanceof Error ? error.message : 'Could not read playlists. Please retry.' };
+    }
+  }
+
+  private async loadIndex(cached: PlaylistIndex | undefined, force: boolean): Promise<PlaylistIndex> {
+    if (this.pending) return this.pending;
+    if (cached && !force) return cached;
+    const task = (async () => {
+      const index = await this.buildIndex();
+      this.cache.write('playlists:index', index, 15 * 60_000);
+      return index;
+    })();
+    this.pending = task;
+    try { return await task; }
+    finally { if (this.pending === task) this.pending = undefined; }
+  }
+
+  private async buildIndex(): Promise<PlaylistIndex> {
+    const playlists = await paginate(offset => this.provider.playlists(offset));
+    const memberships: Record<string, string[]> = {};
+    for (const playlist of playlists) {
+      const trackIds = await paginate(offset => this.provider.playlistTrackIds(playlist, offset));
+      for (const trackId of trackIds) {
+        const list = memberships[trackId] || (memberships[trackId] = []);
+        if (!list.includes(playlist.id)) list.push(playlist.id);
+      }
+    }
+    return { playlists, memberships };
   }
 }

@@ -4,9 +4,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Album, PlayerPort, Preferences, SourceId, StoragePort, Track } from '../core/model';
 import { readPreferences } from '../core/model';
 import { buildLibrary, type LibraryAlbum } from '../core/library';
-import { LibraryService, type SourceResult, type TracksResult } from '../core/service';
+import { LibraryService, type PlaylistLookup, type PlaylistMatchesResult, type SourceResult, type TracksResult } from '../core/service';
 
-export interface AppProps { service: LibraryService; player: PlayerPort; storage: StoragePort }
+export interface AppProps { service: LibraryService; player: PlayerPort; storage: StoragePort; playlists?: PlaylistLookup }
 const sourceNames = { albums: 'Saved albums', liked: 'Liked songs' };
 const duration = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 
@@ -16,14 +16,15 @@ function Cover({ album }: { album: Album }) {
   return album.image && !failed ? <img className="org-cover" src={album.image} alt="" loading="lazy" onError={() => setFailed(true)} /> : <span className="org-cover org-placeholder" aria-hidden="true">♫</span>;
 }
 
-function AlbumRow({ row, service, player, open, toggle, likedIds }: {
-  row: LibraryAlbum; service: LibraryService; player: PlayerPort; open: boolean; toggle(): void; likedIds: Set<string>
+function AlbumRow({ row, service, player, playlists, open, toggle, likedIds }: {
+  row: LibraryAlbum; service: LibraryService; player: PlayerPort; playlists?: PlaylistLookup; open: boolean; toggle(): void; likedIds: Set<string>
 }) {
   // Album tracks are fetched only after expansion; edition selection changes
   // the identity used for that lazy request.
   const [selected, setSelected] = useState(row.album.id);
   const album = row.editions.find(a => a.id === selected) || row.album;
   const [result, setResult] = useState<TracksResult>();
+  const [playlistMatches, setPlaylistMatches] = useState<PlaylistMatchesResult>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [playError, setPlayError] = useState('');
@@ -39,6 +40,13 @@ function AlbumRow({ row, service, player, open, toggle, likedIds }: {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [service, album.id, open, attempt]);
+  useEffect(() => {
+    if (!open || !result || !playlists) { setPlaylistMatches(undefined); return; }
+    let active = true;
+    setPlaylistMatches(undefined);
+    playlists.matches(result.tracks.map(track => track.id)).then(data => { if (active) setPlaylistMatches(data); });
+    return () => { active = false; };
+  }, [album.id, open, playlists, result]);
   async function play(track?: Track, ordered = false) {
     // Keep the UI busy while the adapter changes shuffle/context and starts playback.
     setBusy(true); setPlayError('');
@@ -59,6 +67,8 @@ function AlbumRow({ row, service, player, open, toggle, likedIds }: {
     {open && <div className="org-album-content">
       <div className="org-album-toolbar">
         <span>Full album{result ? ` · ${result.tracks.length} tracks` : ''}</span>
+        {playlists && !playlistMatches && <span role="status" className="org-playlist-status">Checking playlists…</span>}
+        {playlistMatches?.error && <span className="org-playlist-status" title={playlistMatches.error}>Playlist matches unavailable</span>}
         {row.editions.length > 1 && <label>Edition <select aria-label={`Edition of ${row.album.name}`} value={album.id} onChange={e => setSelected(e.target.value)}>{row.editions.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
         <button disabled={busy} title="Starts the album and turns off Spotify shuffle" onClick={() => void play(undefined, true)}>Play in order</button>
         <button onClick={() => player.open(album.id)}>Open in Spotify ↗</button>
@@ -66,20 +76,25 @@ function AlbumRow({ row, service, player, open, toggle, likedIds }: {
       {loading && <p role="status" className="org-message">Loading tracks…</p>}
       {(error || result?.error) && <p role="alert" className="org-error">{error || result?.error} <button onClick={() => setAttempt(a => a + 1)}>Retry album</button></p>}
       {result && !loading && (result.tracks.length ? <ol className="org-tracks" aria-label={`Tracks on ${album.name}`}>
-        {result.tracks.map(track => <li key={track.id}>
-          <button className="org-track" disabled={busy || !track.playable} onClick={() => void play(track)} aria-label={`Play ${track.name}`}>
-            <span className="org-track-number">{track.disc > 1 ? `${track.disc}.` : ''}{track.number || '–'}</span>
-            <span className="org-label"><span>{track.name}</span><small>{track.artists.map(a => a.name).join(', ')}{!track.playable && ' · Unavailable'}</small></span>
-            {likedIds.has(track.id) && <span className="org-liked" title="Liked song" aria-label="Liked song">♥</span>}
-            <time>{duration(track.durationMs)}</time>
-          </button>
-        </li>)}
+        {result.tracks.map(track => {
+          const matches = playlistMatches?.matches[track.id] || [];
+          return <li key={track.id} className="org-track-entry">
+            <button className="org-track" disabled={busy || !track.playable} onClick={() => void play(track)} aria-label={`Play ${track.name}`}>
+              <span className="org-track-number">{track.disc > 1 ? `${track.disc}.` : ''}{track.number || '–'}</span>
+              <span className="org-label"><span>{track.name}</span><small>{track.artists.map(a => a.name).join(', ')}{!track.playable && ' · Unavailable'}</small></span>
+              {likedIds.has(track.id) && <span className="org-liked" title="Liked song" aria-label="Liked song">♥</span>}
+              {matches.length > 0 && <span className="org-playlist-mark" title={`In ${matches.length} playlist${matches.length === 1 ? '' : 's'}`} aria-label={`In ${matches.length} playlist${matches.length === 1 ? '' : 's'}`}>▦ {matches.length}</span>}
+              <time>{duration(track.durationMs)}</time>
+            </button>
+            {matches.length > 0 && <div className="org-playlist-links" aria-label={`Playlists containing ${track.name}`}><span>In:</span>{matches.map(playlist => <button key={playlist.id} className="org-playlist-link" onClick={() => player.open(playlist.id)}>{playlist.name} ↗</button>)}</div>}
+          </li>;
+        })}
       </ol> : <p className="org-message">No tracks are available for this album.</p>)}
     </div>}
   </li>;
 }
 
-export function App({ service, player, storage }: AppProps) {
+export function App({ service, player, storage, playlists }: AppProps) {
   // Preferences are persisted through the injected account-scoped storage.
   const [prefs, setPrefs] = useState<Preferences>(() => readPreferences(storage));
   const [query, setQuery] = useState('');
@@ -145,7 +160,7 @@ export function App({ service, player, storage }: AppProps) {
     {!artists.length ? <div className="org-empty"><span aria-hidden="true">♫</span><h2>{loading.length ? 'Gathering your collection…' : !prefs.sources.length ? 'Choose your music sources' : query ? 'No matches in your collection' : prefs.sources.some(s => results[s]?.error) ? 'Your library could not be fully loaded' : 'Your record shelf starts here'}</h2><p>{query ? 'Search matches artist names, album titles and imported liked songs.' : 'Save an album or like a song in Spotify, then refresh your library.'}</p></div> : <ul className="org-artists" aria-label="Artists">
       {artists.slice(0, limit).map(({ artist, albums }) => <li className="org-artist" key={artist.id}>
         <div className="org-artist-heading"><button className="org-expand" onClick={() => toggle(artist.id)} aria-expanded={expanded.has(artist.id)}><span className="org-chevron" aria-hidden="true">{expanded.has(artist.id) ? '▾' : '▸'}</span><span className="org-initial" aria-hidden="true">{artist.name.slice(0, 1)}</span><span className="org-label"><strong>{artist.name}</strong><small>{albums.length} {albums.length === 1 ? 'album' : 'albums'}</small></span></button><button className="org-open" onClick={() => player.open(artist.id)} aria-label={`Open ${artist.name} in Spotify`}>↗</button></div>
-        {expanded.has(artist.id) && <ul className="org-albums" aria-label={`Albums by ${artist.name}`}>{albums.map(row => <AlbumRow key={row.album.id} row={row} service={service} player={player} open={expanded.has(`${artist.id}/${row.album.id}`)} toggle={() => toggle(`${artist.id}/${row.album.id}`)} likedIds={likedIds} />)}</ul>}
+        {expanded.has(artist.id) && <ul className="org-albums" aria-label={`Albums by ${artist.name}`}>{albums.map(row => <AlbumRow key={row.album.id} row={row} service={service} player={player} playlists={playlists} open={expanded.has(`${artist.id}/${row.album.id}`)} toggle={() => toggle(`${artist.id}/${row.album.id}`)} likedIds={likedIds} />)}</ul>}
       </li>)}
     </ul>}
     {artists.length > limit && <button className="org-more" onClick={() => setLimit(v => v + 100)}>Show more artists ({artists.length - limit} remaining)</button>}

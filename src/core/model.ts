@@ -3,6 +3,9 @@
 export interface Artist { id: string; name: string }
 export interface Album { id: string; name: string; artists: Artist[]; year?: number; image?: string; totalTracks?: number }
 export interface Track { id: string; name: string; artists: Artist[]; album: Album; disc: number; number: number; durationMs: number; playable: boolean }
+// Playlist metadata stays provider-neutral so the UI can link to playlists
+// without knowing whether the source is Spotify v2 or a future provider.
+export interface Playlist { id: string; name: string }
 export type SourceId = 'albums' | 'liked';
 export interface SourceData { albums: Album[]; tracks: Track[]; skipped: number }
 export interface Page<T> { items: T[]; next?: number }
@@ -11,6 +14,10 @@ export interface LibraryProvider {
   savedAlbums(offset: number): Promise<Page<Album>>;
   likedTracks(offset: number): Promise<Page<Track>>;
   albumTracks(album: Album, offset: number): Promise<Page<Track>>;
+}
+export interface PlaylistProvider {
+  playlists(offset: number): Promise<Page<Playlist>>;
+  playlistTrackIds(playlist: Playlist, offset: number): Promise<Page<string>>;
 }
 export interface PlayerPort {
   play(album: Album, track?: Track, ordered?: boolean): Promise<void>;
